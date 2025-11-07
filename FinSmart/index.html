@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>KhataBook — Simple Ledger</title>
+  <style>
+    :root{--bg:#f3f4f6;--card:#ffffff;--accent:#0f172a;--muted:#6b7280;--green:#059669;--red:#ef4444}
+    *{box-sizing:border-box;font-family:Inter,system-ui,Arial}
+    body{margin:0;background:var(--bg);color:var(--accent)}
+    .app{max-width:1100px;margin:28px auto;padding:18px}
+    .header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+    .brand{font-weight:700;font-size:20px}
+    .grid{display:grid;grid-template-columns:300px 1fr;gap:16px}
+    .card{background:var(--card);padding:14px;border-radius:10px;box-shadow:0 6px 18px rgba(2,6,23,0.06)}
+
+    /* Left column */
+    .controls{display:flex;gap:8px;margin-bottom:12px}
+    input[type=text]{padding:8px;border-radius:8px;border:1px solid #e5e7eb;width:100%}
+    button{padding:8px 10px;border-radius:8px;border:0;background:#111827;color:#fff;cursor:pointer}
+    button.ghost{background:transparent;color:var(--accent);border:1px solid #e5e7eb}
+    .customers{max-height:540px;overflow:auto}
+    .cust{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:8px;margin-bottom:8px;border:1px solid #f3f4f6}
+    .cust .name{font-weight:600}
+    .balance{font-weight:700}
+
+    /* Right column */
+    .ledger-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+    .tx-list{max-height:520px;overflow:auto}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:10px;text-align:left;border-bottom:1px solid #f3f4f6}
+    .credit{color:var(--green);font-weight:700}
+    .debit{color:var(--red);font-weight:700}
+    .muted{color:var(--muted);font-size:13px}
+
+    /* modal */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,0.4);display:none;align-items:center;justify-content:center}
+    .modal{background:var(--card);padding:18px;border-radius:12px;width:420px}
+    .row{display:flex;gap:8px}
+    .row > *{flex:1}
+    .small{font-size:13px;color:var(--muted)}
+
+    .actions{display:flex;gap:8px}
+    footer{margin-top:12px;text-align:center;color:var(--muted);font-size:13px}
+    @media(max-width:820px){.grid{grid-template-columns:1fr}.card{padding:10px}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div class="brand">KhataBook — Simple Ledger</div>
+      <div class="small">Single-file app • Data stored locally on your browser</div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="controls">
+          <input id="searchCustomer" placeholder="Search customers..." />
+          <button id="btnAddCustomer">+ Add</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:12px">
+          <button id="btnExportCSV" class="ghost">Export CSV</button>
+          <button id="btnBackup" class="ghost">Backup JSON</button>
+        </div>
+        <div class="customers" id="customers"></div>
+        <footer>Tip: You can export CSV or backup JSON to move data to another device.</footer>
+      </div>
+
+      <div class="card">
+        <div class="ledger-head">
+          <div>
+            <div id="selectedName" style="font-weight:700">Select a customer</div>
+            <div id="selectedPhone" class="muted">--</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <div class="muted">Balance: </div>
+            <div id="selectedBalance" class="balance">₹0</div>
+            <button id="btnAddTx">+ Transaction</button>
+          </div>
+        </div>
+
+        <div style="margin-bottom:12px;display:flex;gap:8px">
+          <input id="filterText" placeholder="Filter reason / amount..." />
+          <select id="filterType">
+            <option value="all">All</option>
+            <option value="credit">Credit (paid)</option>
+            <option value="debit">Debit (given)</option>
+          </select>
+        </div>
+
+        <div class="tx-list">
+          <table>
+            <thead>
+              <tr><th>Date</th><th>Type</th><th>Amount</th><th>Reason</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="txBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- modal -->
+  <div class="modal-backdrop" id="modal">
+    <div class="modal">
+      <h3 id="modalTitle">Add Customer</h3>
+      <div id="modalBody">
+        <div style="margin-bottom:8px"><input id="inpName" placeholder="Name" /></div>
+        <div style="margin-bottom:8px"><input id="inpPhone" placeholder="Phone (optional)" /></div>
+        <div id="txFields" style="display:none">
+          <div style="margin-bottom:8px"><input id="inpAmount" placeholder="Amount (₹)" /></div>
+          <div style="margin-bottom:8px"><input id="inpReason" placeholder="Reason (eg. Groceries)" /></div>
+          <div class="row" style="margin-bottom:8px">
+            <select id="inpType"><option value="debit">Debit (gave money to customer)</option><option value="credit">Credit (customer paid)</option></select>
+            <input id="inpDate" type="date" />
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+        <div class="small">Data saved locally in browser storage.</div>
+        <div style="display:flex;gap:8px">
+          <button id="modalCancel" class="ghost">Cancel</button>
+          <button id="modalSave">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Simple localStorage-backed KhataBook
+    const KEY = 'simple_khata_v1'
+    let store = {customers:[]}
+    let selectedId = null
+
+    // helpers
+    const el = id => document.getElementById(id)
+    const save = ()=> localStorage.setItem(KEY, JSON.stringify(store))
+    const load = ()=> JSON.parse(localStorage.getItem(KEY) || JSON.stringify(store))
+    const uid = ()=> Date.now().toString(36)+Math.random().toString(36).slice(2,6)
+
+    // init
+    function init(){
+      store = load()
+      renderCustomerList()
+      bind()
+    }
+
+    function bind(){
+      el('btnAddCustomer').onclick = ()=> openModal('customer')
+      el('btnAddTx').onclick = ()=>{
+        if(!selectedId){alert('Select a customer first') ; return}
+        openModal('transaction')
+      }
+      el('modalCancel').onclick = closeModal
+      el('modalSave').onclick = onModalSave
+      el('searchCustomer').oninput = renderCustomerList
+      el('filterText').oninput = renderTxList
+      el('filterType').onchange = renderTxList
+      el('btnExportCSV').onclick = exportCSV
+      el('btnBackup').onclick = backupJSON
+      el('customers').addEventListener('click', onCustomerClick)
+    }
+
+    function renderCustomerList(){
+      const q = el('searchCustomer').value.trim().toLowerCase()
+      const wrap = el('customers')
+      wrap.innerHTML = ''
+      store.customers.forEach(c=>{
+        if(q && !c.name.toLowerCase().includes(q) && !(c.phone||'').includes(q)) return
+        const balance = calcBalance(c)
+        const div = document.createElement('div')
+        div.className='cust'
+        div.dataset.id=c.id
+        div.innerHTML = `<div><div class="name">${escapeHtml(c.name)}</div><div class="muted">${c.phone||'—'}</div></div><div><div class="balance">₹${balance}</div><div style="text-align:right;margin-top:6px"><button class='ghost' data-action='edit'>Edit</button> <button class='ghost' data-action='delete'>Del</button></div></div>`
+        wrap.appendChild(div)
+      })
+    }
+
+    function onCustomerClick(e){
+      const card = e.target.closest('.cust')
+      if(!card) return
+      const id = card.dataset.id
+      if(e.target.dataset.action==='edit'){
+        openModal('customer', id)
+        return
+      }
+      if(e.target.dataset.action==='delete'){
+        if(confirm('Delete customer and all transactions?')){
+          store.customers = store.customers.filter(x=>x.id!==id)
+          save(); init();
+        }
+        return
+      }
+      selectCustomer(id)
+    }
+
+    function selectCustomer(id){
+      selectedId = id
+      const c = store.customers.find(x=>x.id===id)
+      if(!c) return
+      el('selectedName').textContent = c.name
+      el('selectedPhone').textContent = c.phone || '—'
+      el('selectedBalance').textContent = '₹'+calcBalance(c)
+      renderTxList()
+    }
+
+    function calcBalance(c){
+      // debit = we gave money to customer (positive balance owed by customer), credit = customer paid
+      const total = (c.transactions||[]).reduce((s,t)=> t.type==='debit' ? s + Number(t.amount) : s - Number(t.amount) , 0)
+      return total.toFixed(2)
+    }
+
+    function renderTxList(){
+      const body = el('txBody')
+      body.innerHTML=''
+      if(!selectedId) return
+      const c = store.customers.find(x=>x.id===selectedId)
+      if(!c) return
+      const q = el('filterText').value.trim().toLowerCase()
+      const typeFilter = el('filterType').value
+      const arr = (c.transactions||[]).slice().sort((a,b)=> new Date(b.date)-new Date(a.date))
+      arr.forEach(t=>{
+        if(q && !(t.reason||'').toLowerCase().includes(q) && !(t.amount||'').toString().includes(q)) return
+        if(typeFilter!=='all' && t.type!==typeFilter) return
+        const tr = document.createElement('tr')
+        tr.innerHTML = `<td>${new Date(t.date).toLocaleDateString()}</td><td class='muted'>${t.type}</td><td class='${t.type==='credit'?'credit':'debit'}'>₹${Number(t.amount).toFixed(2)}</td><td>${escapeHtml(t.reason||'—')}</td><td><button data-id='${t.id}' class='ghost' data-action='editTx'>Edit</button> <button data-id='${t.id}' class='ghost' data-action='delTx'>Del</button></td>`
+        body.appendChild(tr)
+      })
+      // attach listeners
+      body.querySelectorAll('button').forEach(btn=> btn.addEventListener('click', onTxAction))
+    }
+
+    function onTxAction(e){
+      const action = e.target.dataset.action
+      const txid = e.target.dataset.id
+      const c = store.customers.find(x=>x.id===selectedId)
+      if(action==='delTx'){
+        if(confirm('Delete this transaction?')){
+          c.transactions = c.transactions.filter(t=>t.id!==txid)
+          save(); selectCustomer(selectedId)
+        }
+        return
+      }
+      if(action==='editTx'){
+        openModal('transaction', selectedId, txid)
+      }
+    }
+
+    // Modal logic
+    function openModal(type, custId=null, txId=null){
+      el('modal').style.display='flex'
+      el('inpName').value=''; el('inpPhone').value=''; el('txFields').style.display='none'
+      el('modalTitle').textContent = type==='customer' ? (custId? 'Edit Customer':'Add Customer') : (txId? 'Edit Transaction':'Add Transaction')
+      if(type==='customer'){
+        if(custId){
+          const c = store.customers.find(x=>x.id===custId)
+          el('inpName').value = c.name
+          el('inpPhone').value = c.phone || ''
+        }
+        el('txFields').style.display='none'
+        el('inpName').focus()
+        el('modal').dataset.mode='customer'
+        el('modal').dataset.cust = custId || ''
+        el('modal').dataset.tx = ''
+      } else {
+        el('txFields').style.display='block'
+        // prefill
+        if(txId){
+          const c = store.customers.find(x=>x.id===custId)
+          const t = c.transactions.find(x=>x.id===txId)
+          el('inpAmount').value = t.amount
+          el('inpReason').value = t.reason
+          el('inpType').value = t.type
+          el('inpDate').value = t.date.split('T')[0]
+        } else {
+          el('inpAmount').value=''
+          el('inpReason').value=''
+          el('inpType').value='debit'
+          el('inpDate').value = new Date().toISOString().slice(0,10)
+        }
+        el('modal').dataset.mode='transaction'
+        el('modal').dataset.cust = custId || selectedId || ''
+        el('modal').dataset.tx = txId || ''
+      }
+    }
+    function closeModal(){ el('modal').style.display='none' }
+
+    function onModalSave(){
+      const mode = el('modal').dataset.mode
+      if(mode==='customer'){
+        const name = el('inpName').value.trim()
+        const phone = el('inpPhone').value.trim()
+        if(!name){ alert('Name required'); return }
+        const custId = el('modal').dataset.cust
+        if(custId){
+          const c = store.customers.find(x=>x.id===custId)
+          c.name = name; c.phone = phone
+        } else {
+          store.customers.push({id:uid(), name, phone, transactions:[]})
+        }
+        save(); renderCustomerList(); closeModal()
+        return
+      }
+
+      // transaction
+      const amount = Number(el('inpAmount').value)
+      const reason = el('inpReason').value.trim()
+      const type = el('inpType').value
+      const date = el('inpDate').value || new Date().toISOString()
+      if(!amount || amount<=0){ alert('Enter a valid amount'); return }
+      const custId = el('modal').dataset.cust
+      if(!custId){ alert('No customer selected'); return }
+      const c = store.customers.find(x=>x.id===custId)
+      const txId = el('modal').dataset.tx
+      if(txId){
+        const t = c.transactions.find(x=>x.id===txId)
+        t.amount = amount; t.reason = reason; t.type = type; t.date = date
+      } else {
+        c.transactions = c.transactions || []
+        c.transactions.push({id:uid(), amount, reason, type, date})
+      }
+      save(); closeModal(); selectCustomer(custId); renderCustomerList()
+    }
+
+    // export CSV of all transactions (one file) or per-customer basic
+    function exportCSV(){
+      let rows = ['customer_name,phone,tx_date,tx_type,amount,reason']
+      store.customers.forEach(c=>{
+        (c.transactions||[]).forEach(t=>{
+          rows.push(`${csvSafe(c.name)},${csvSafe(c.phone||'')},${t.date},${t.type},${t.amount},${csvSafe(t.reason||'')}`)
+        })
+      })
+      const blob = new Blob([rows.join('\n')],{type:'text/csv'})
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = 'khata_export.csv'; a.click(); URL.revokeObjectURL(url)
+    }
+
+    function backupJSON(){
+      const blob = new Blob([JSON.stringify(store,null,2)],{type:'application/json'})
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob); a.download='khata_backup.json'; a.click()
+    }
+
+    // small utils
+    function escapeHtml(s){ return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }
+    function csvSafe(s){ if(!s) return '""'; return '"'+String(s).replaceAll('"','""')+'"' }
+
+    // first run sample
+    if(!localStorage.getItem(KEY)){
+      store = {customers:[{id:uid(),name:'Ramesh Kumar',phone:'9876543210',transactions:[{id:uid(),amount:1500,reason:'Shop credit',type:'debit',date:new Date().toISOString()},{id:uid(),amount:500,reason:'Partial payment',type:'credit',date:new Date().toISOString()}]},{id:uid(),name:'Sita Devi',phone:'',transactions:[]}]}
+      save()
+    }
+
+    init()
+  </script>
+</body>
+</html>
